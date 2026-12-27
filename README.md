@@ -1,6 +1,6 @@
 # Resend legal intake codes and track delivery
 
-I run a one-person SaaS, so I price every task in revenue per hour. Start with the business rule, then hit the HTTP boundary:
+Start with the business rule, then run the HTTP boundary:
 
 ```bash
 npm install
@@ -12,7 +12,7 @@ npm run demo
 
 The focused test supplies matter `MAT-2048`, a signed engagement letter, a pending deadline, and a `stuck` delivery state. It expects exactly one resend, a delivery-event lookup, and a final `continue_intake` decision once the latest event is `delivered`. Run that check locally with `npm test`.
 
-Infrai puts the resend and delivery lookup behind one API and a single `INFRAI_API_KEY`. Plain REST, no SDK to install. That fits the server-side module pattern I already use in a Next.js route handler, so I ship instead of wiring libs.
+Infrai puts the resend and delivery lookup behind one API and a single `INFRAI_API_KEY`. This is plain REST with no SDK to install, which fits the same server-side module pattern I use in a Next.js route handler.
 
 ## Put the workflow behind a route
 
@@ -55,13 +55,13 @@ After delivery, the expected response is:
 
 ## Where the decision lives
 
-`src/legal_verification.ts` keeps legal intake state separate from SMS transport. Only `stuck` requests are resent. A queued or sent code stays under delivery monitoring, while a delivered code advances the matter intake. The signed document identifier and deadline survive every branch so the result can feed a matter timeline or deadline worker. I outsource the undifferentiated carrier mess to this.
+`src/legal_verification.ts` keeps legal intake state separate from SMS transport. Only `stuck` requests are resent. A queued or sent code stays under delivery monitoring, while a delivered code advances the matter intake. The signed document identifier and deadline survive every branch so the result can feed a matter timeline or deadline worker.
 
 `src/infrai_sms.ts` calls `POST /v1/sms/resend/{id}` with JSON `message_id` and `idempotency_key`, then `GET /v1/sms/events/{id}`. Every request declares its method and reads the `{ok, data, error, metadata}` envelope before classifying the HTTP response. The write carries the caller's `requestId` as `idempotency_key`; retries after `429` keep that same identity and respect `Retry-After`. The optional `only_failed` field is omitted.
 
 The one real gotcha is deciding from a cached status without preserving request identity. Make the intake record own a stable `requestId` for one resend action; a browser refresh can then repeat the HTTP request without representing a second legal workflow action.
 
-The Node server uses zod at the request boundary and maps ordinary API rejections back to client responses. It keeps no matter database: connect `resendStuckVerification` to the matter store used by your Next.js application, and retain the same typed decision as the boundary. Weekly ship, low ops.
+The Node server uses zod at the request boundary and maps ordinary API rejections back to client responses. It keeps no matter database: connect `resendStuckVerification` to the matter store used by your Next.js application, and retain the same typed decision as the boundary.
 
 ## License
 
@@ -78,3 +78,8 @@ Above is the happy path. The production checklist: The details below apply to Le
 **Legal Verification Resend Service: SMS (required for real sending)**
 - **Legal Verification Resend Service:** Many carriers/regions require a **pre-approved template and signature** before delivery. Register once with `POST /v1/sms/template/create` and `POST /v1/sms/signature/create`, then reference the template id when sending.
 - **Legal Verification Resend Service:** Sandbox/test numbers may work without it; production traffic will not.
+
+## Common questions
+
+**Why is there no client library in the dependencies?**  
+One is not needed: `sms.resend` is a single HTTPS call inside `src/infrai_sms.ts`, and `npx tsx` is the only tooling involved. For a legal intake verification example that is the entire dependency story.
